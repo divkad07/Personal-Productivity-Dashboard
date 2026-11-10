@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="paper" x1="105" y1="40" x2="1510" y2="990" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFDF7"/>
+      <stop offset=".58" stop-color="#F7F0E3"/>
+      <stop offset="1" stop-color="#E7F0E5"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0" cy="0" r="1" gradientTransform="matrix(300 260 -285 329 1290 114)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F5DCA6" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#F5DCA6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sage" cx="0" cy="0" r="1" gradientTransform="matrix(520 225 -355 820 1380 528)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A8D8B9" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#A8D8B9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hill" x1="830" y1="638" x2="830" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A8D8B9" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#5B8C76" stop-opacity=".15"/>
+    </linearGradient>
+    <pattern id="grain" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r=".7" fill="#5B8C76" fill-opacity=".11"/>
+    </pattern>
+  </defs>
+  <path fill="url(#paper)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#sun)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#sage)" d="M0 0h1600v1000H0z"/>
+  <circle cx="1292" cy="137" r="112" fill="#F5DCA6" fill-opacity=".14"/>
+  <circle cx="1292" cy="137" r="76" fill="#FFF9E9" fill-opacity=".26"/>
+  <path d="M0 742c174-82 334-91 480-27 119 52 209 70 304 43 122-35 195-115 320-119 174-6 321 49 496 156v205H0V742Z" fill="url(#hill)"/>
+  <path d="M0 839c178-56 326-41 464 43 139 84 293 83 458-3 195-101 393-119 678-15v136H0V839Z" fill="#5B8C76" fill-opacity=".1"/>
+  <path fill="url(#grain)" d="M0 0h1600v1000H0z" opacity=".45"/>
+  <!-- Oversized but low-contrast botanical silhouettes anchor the corners. -->
+  <g stroke="#315A45" stroke-linecap="round" stroke-linejoin="round">
+    <g opacity=".24" stroke-width="3">
+      <path d="M1450 60c-42 114-38 242 14 386 34 96 47 183 38 263"/>
+      <path d="M1440 224c-83-19-139-69-166-150 82 12 138 62 166 150Z" fill="#A8D8B9" fill-opacity=".26"/>
+      <path d="M1452 318c79-54 159-64 240-28-62 72-142 81-240 28Z" fill="#5B8C76" fill-opacity=".14"/>
+      <path d="M1444 423c-77-12-133-56-169-132 82 5 139 49 169 132Z" fill="#A8D8B9" fill-opacity=".21"/>
+      <path d="M1482 527c73-50 149-60 229-31-58 68-134 78-229 31Z" fill="#5B8C76" fill-opacity=".12"/>
+    </g>
+    <g opacity=".2" stroke-width="2.5">
+      <path d="M111 705c85-79 150-180 194-303"/>
+      <path d="M202 571c-65 3-115-24-151-82 68-8 118 20 151 82Z" fill="#A8D8B9" fill-opacity=".24"/>
+      <path d="M240 479c-4-70 23-124 82-163 10 73-17 127-82 163Z" fill="#5B8C76" fill-opacity=".13"/>
+      <path d="M276 402c-65 2-115-25-150-82 68-9 118 18 150 82Z" fill="#A8D8B9" fill-opacity=".18"/>
+    </g>
+  </g>
+  <!-- A quiet sunlit planning card is part of the background illustration. -->
+  <g transform="rotate(-7 1266 574)" opacity=".25">
+    <rect x="1138" y="350" width="270" height="357" rx="28" fill="#FFFDF8" stroke="#315A45" stroke-width="2"/>
+    <rect x="1172" y="386" width="110" height="12" rx="6" fill="#5B8C76" fill-opacity=".68"/>
+    <rect x="1172" y="414" width="160" height="8" rx="4" fill="#315A45" fill-opacity=".24"/>
+    <circle cx="1190" cy="477" r="12" stroke="#315A45" stroke-width="2"/>
+    <path d="m1185 477 4 4 8-9" stroke="#315A45" stroke-width="2.5"/>
+    <rect x="1215" y="473" width="144" height="8" rx="4" fill="#315A45" fill-opacity=".25"/>
+    <circle cx="1190" cy="527" r="12" stroke="#315A45" stroke-width="2"/>
+    <rect x="1215" y="523" width="129" height="8" rx="4" fill="#315A45" fill-opacity=".2"/>
+    <circle cx="1190" cy="577" r="12" stroke="#315A45" stroke-width="2"/>
+    <rect x="1215" y="573" width="151" height="8" rx="4" fill="#315A45" fill-opacity=".2"/>
+    <rect x="1172" y="638" width="195" height="12" rx="6" fill="#A8D8B9"/>
+    <rect x="1172" y="638" width="127" height="12" rx="6" fill="#5B8C76" fill-opacity=".8"/>
+  </g>
+</svg>

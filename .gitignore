@@ -1,0 +1,17 @@
+# Downloaded building blocks (re-create with: npm install)
+node_modules/
+
+# Built website (re-create with: npm run build)
+dist/
+
+# Secret settings, never upload these
+.env
+.env.*
+
+# Logs and system files
+*.log
+.DS_Store
+Thumbs.db
+
+# Personal Claude settings
+.claude/settings.local.json
