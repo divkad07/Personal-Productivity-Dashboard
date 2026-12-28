@@ -14,4 +14,4 @@ dist/
 Thumbs.db
 
 # Personal Claude settings
-.claude/settings.local.json
+.claude/
