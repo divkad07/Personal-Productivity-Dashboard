@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getGreeting } from './greeting.js';
 import { createReminders, formatLongDate } from './reminders.js';
 import { getGoalProgress, getGoalSummary } from './goalProgress.js';
-import { getDailySummary } from './progress.js';
+import { getDailySummary, isOnTodaysPlan } from './progress.js';
 
 const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const weekdayShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -67,15 +67,23 @@ function fromDateKey(key) {
   return new Date(year, month - 1, day);
 }
 
+function formatShortDate(key) {
+  return fromDateKey(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 function loadTasks() {
   const currentDate = toDateKey(new Date());
-  return load('tasks', starterTasks).map((task) => ({
-    ...task,
-    done: task.done === true || task.done === 1 || task.done === 'true',
-    // Older versions did not save a task date. Start tracking from this visit
-    // instead of guessing that an existing task is overdue.
-    scheduledDate: task.scheduledDate ?? currentDate,
-  }));
+  return load('tasks', starterTasks).map((task) => {
+    const done = task.done === true || task.done === 1 || task.done === 'true';
+    return {
+      ...task,
+      done,
+      // Older versions did not save a task date or a completion date. Start
+      // tracking both from this visit instead of guessing.
+      scheduledDate: task.scheduledDate ?? currentDate,
+      completedOn: done ? task.completedOn ?? currentDate : undefined,
+    };
+  });
 }
 
 function getWeekDays(baseDate) {
@@ -240,6 +248,7 @@ function App() {
     function closeOnEscape(event) {
       if (event.key === 'Escape') {
         setShowForm(false);
+        setShowHabitForm(false);
         setShowGoalForm(false);
       }
     }
@@ -247,9 +256,6 @@ function App() {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [showForm, showHabitForm, showGoalForm]);
 
-  const doneCount = tasks.filter((task) => task.done === true).length;
-  const remaining = useMemo(() => tasks.filter((task) => !task.done), [tasks]);
-  const visibleTasks = tasks.filter((task) => task.title.toLowerCase().includes(taskSearch.trim().toLowerCase()));
   const timerLabel = `${String(Math.floor(focusSeconds / 60)).padStart(2, '0')}:${String(focusSeconds % 60).padStart(2, '0')}`;
   const focusProgress = ((25 * 60 - focusSeconds) / (25 * 60)) * 100;
   const selectedDayIndex = (fromDateKey(selectedDate).getDay() + 6) % 7 + 1;
@@ -257,11 +263,15 @@ function App() {
   const completedHabitIds = Array.isArray(habitCompletions[selectedDate]) ? habitCompletions[selectedDate] : [];
   const completedHabitCount = scheduledHabits.filter((habit) => completedHabitIds.includes(habit.id)).length;
   const todayDayIndex = (currentDate.getDay() + 6) % 7 + 1;
-  const todayTasks = tasks.filter((task) => !task.scheduledDate || task.scheduledDate === dateKey);
+  // One set of tasks drives the list, the banner, the tiles and every count.
+  const todayTasks = tasks.filter((task) => isOnTodaysPlan(task, dateKey));
+  const matchesSearch = (task) => task.title.toLowerCase().includes(taskSearch.trim().toLowerCase());
+  const visibleTasks = todayTasks.filter(matchesSearch);
+  const otherTasks = tasks.filter((task) => !isOnTodaysPlan(task, dateKey) && matchesSearch(task));
   const todayHabits = habits.filter((habit) => habit.days.includes(todayDayIndex));
   const todayCompletedIds = Array.isArray(habitCompletions[dateKey]) ? habitCompletions[dateKey] : [];
   const dailySummary = getDailySummary(todayTasks, todayHabits, todayCompletedIds);
-  const completedTodayTasks = dailySummary.completedTasks;
+  const { totalTasks, completedTasks, remainingTasks } = dailySummary;
   const progress = dailySummary.percentage;
   const goalSummary = getGoalSummary(goals);
 
@@ -429,7 +439,7 @@ function App() {
   }
 
   function toggleTask(id) {
-    setTasks((currentTasks) => currentTasks.map((task) => task.id === id ? { ...task, done: !task.done } : task));
+    setTasks((currentTasks) => currentTasks.map((task) => task.id === id ? { ...task, done: !task.done, completedOn: task.done ? undefined : dateKey } : task));
   }
 
   function deleteTask(id) {
@@ -454,7 +464,7 @@ function App() {
 
   function completeReminder(reminder) {
     if (reminder.taskId !== undefined) {
-      setTasks((previous) => previous.map((task) => task.id === reminder.taskId ? { ...task, done: true } : task));
+      setTasks((previous) => previous.map((task) => task.id === reminder.taskId ? { ...task, done: true, completedOn: dateKey } : task));
     }
     if (reminder.habitId !== undefined) {
       setSelectedDate(reminder.date);
@@ -469,11 +479,20 @@ function App() {
     if (destination) navigateTo(destination);
   }
 
+  const renderTask = (task, showDate = false) => (
+    <div className={`task-row ${task.done ? 'task-done' : ''}`} key={task.id}>
+      <button className={`check-button ${task.done ? 'checked' : ''}`} aria-label={task.done ? `Mark ${task.title} incomplete` : `Complete ${task.title}`} aria-pressed={task.done} onClick={() => toggleTask(task.id)}>{task.done ? '✓' : ''}</button>
+      <div className="task-main"><span className="task-name">{task.title}</span><span className="task-time"><span aria-hidden="true">◷</span> {showDate && `${formatShortDate(task.scheduledDate)} · `}{task.time}</span></div>
+      <span className={`priority priority-${task.priority.toLowerCase()}`}><i />{task.priority}</span>
+      <div className="item-actions task-actions"><button className="item-action" aria-label={`Edit ${task.title}`} onClick={() => openEdit(task)}>✎</button><button className="item-action delete-action" aria-label={`Delete ${task.title}`} onClick={() => deleteTask(task.id)}>×</button></div>
+    </div>
+  );
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <a className="brand" href="#overview" onClick={() => navigateTo(navigation[0])}>
-          <span className="brand-mark">✳</span>
+          <span className="brand-mark" aria-hidden="true" />
           <span className="brand-wordmark">Daymark<span className="brand-dot">.</span><small>PLAN WITH PURPOSE</small></span>
         </a>
         <div className="nav-caption">WORKSPACE</div>
@@ -487,7 +506,7 @@ function App() {
             >
               <span className="nav-icon"><NavigationIcon name={item.icon} /></span>
               <span>{item.label}</span>
-              {item.label === 'My tasks' && <span className="nav-count">{remaining.length}</span>}
+              {item.label === 'My tasks' && <span className="nav-count">{remainingTasks}</span>}
             </button>
           ))}
         </nav>
@@ -507,7 +526,7 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <a className="mobile-brand" href="#overview" onClick={() => navigateTo(navigation[0])}>
-            <span className="brand-mark">✳</span>Daymark<span className="brand-dot">.</span>
+            <span className="brand-mark" aria-hidden="true" />Daymark<span className="brand-dot">.</span>
           </a>
           <label className="task-search">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" /><path d="m16 16 4.2 4.2" /></svg>
@@ -522,20 +541,20 @@ function App() {
               <div className="eyebrow">{formattedDate.toUpperCase()}</div>
               <h1>{greeting}</h1>
               <p>Make a little space for what matters. One thoughtful step at a time.</p>
-              <div className="welcome-task-note"><span className="welcome-note-icon" aria-hidden="true">✓</span><span><strong>{todayTasks.length - completedTodayTasks} tasks to go</strong><small>{completedTodayTasks} of {todayTasks.length} checked off today</small></span></div>
+              <div className="welcome-task-note"><span className="welcome-note-icon" aria-hidden="true">✓</span><span><strong>{remainingTasks} {remainingTasks === 1 ? 'task' : 'tasks'} to go</strong><small>{completedTasks} of {totalTasks} {totalTasks === 1 ? 'task' : 'tasks'} checked off today</small></span></div>
             </div>
-            <div className="welcome-art" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}welcome-landscape.svg`} alt="" /><span className="art-leaf leaf-one" /><span className="art-leaf leaf-two" /></div>
+            <div className="welcome-art" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}dahlia-welcome.svg`} alt="" /></div>
           </section>
 
           <section className="stats-grid" aria-label="Today's summary">
             <article className="stat-card">
               <div className="stat-top"><span className="stat-label">TODAY'S TASKS</span><span className="stat-icon blue" aria-hidden="true">☷</span></div>
-              <div className="stat-value">{todayTasks.length}<span className="stat-note">on your plan</span></div>
+              <div className="stat-value">{totalTasks}<span className="stat-note">on your plan</span></div>
               <div className="stat-foot">Your plan, your pace</div>
             </article>
             <article className="stat-card">
               <div className="stat-top"><span className="stat-label">COMPLETED</span><span className="stat-icon green" aria-hidden="true">✓</span></div>
-              <div className="stat-value">{completedTodayTasks}<span className="stat-note">of {todayTasks.length} tasks</span></div>
+              <div className="stat-value">{completedTasks}<span className="stat-note">of {totalTasks} tasks</span></div>
               <div className="stat-foot">Keep that momentum</div>
             </article>
             <article className="stat-card">
@@ -555,20 +574,20 @@ function App() {
           <section className="dashboard-grid" aria-label="Your day">
             <article className="panel task-panel" id="tasks">
               <div className="panel-heading">
-                <div><div className="panel-title-row"><h2>Today's tasks</h2><span className="pill-count">{remaining.length} left</span></div><p>A clear list makes room for clear thinking.</p></div>
+                <div><div className="panel-title-row"><h2>Today's tasks</h2><span className="pill-count">{remainingTasks} left</span></div><p>A clear list makes room for clear thinking.</p></div>
                 <button className="text-button" onClick={openAdd}><span aria-hidden="true">＋</span> Add task</button>
               </div>
               <div className="task-list">
-                {tasks.length === 0 ? <div className="empty-state">Nothing on your list yet. Add a task to get started.</div> : visibleTasks.length === 0 ? <div className="empty-state">No tasks match “{taskSearch}”. Try a different search.</div> : visibleTasks.map((task) => (
-                  <div className={`task-row ${task.done ? 'task-done' : ''}`} key={task.id}>
-                    <button className={`check-button ${task.done ? 'checked' : ''}`} aria-label={task.done ? `Mark ${task.title} incomplete` : `Complete ${task.title}`} aria-pressed={task.done} onClick={() => toggleTask(task.id)}>{task.done ? '✓' : ''}</button>
-                    <div className="task-main"><span className="task-name">{task.title}</span><span className="task-time"><span aria-hidden="true">◷</span> {task.time}</span></div>
-                    <span className={`priority priority-${task.priority.toLowerCase()}`}><i />{task.priority}</span>
-                    <div className="item-actions task-actions"><button className="item-action" aria-label={`Edit ${task.title}`} onClick={() => openEdit(task)}>✎</button><button className="item-action delete-action" aria-label={`Delete ${task.title}`} onClick={() => deleteTask(task.id)}>×</button></div>
-                  </div>
-                ))}
+                {tasks.length === 0 ? <div className="empty-state">Nothing on your list yet. Add a task to get started.</div>
+                  : visibleTasks.length > 0 ? visibleTasks.map((task) => renderTask(task))
+                    : taskSearch.trim() ? otherTasks.length === 0 && <div className="empty-state">No tasks match “{taskSearch}”. Try a different search.</div>
+                      : <div className="empty-state">Nothing planned for today. Add a task to get started.</div>}
+                {otherTasks.length > 0 && <details className="other-tasks" open={taskSearch.trim() ? true : undefined}>
+                  <summary>Upcoming and earlier tasks ({otherTasks.length})</summary>
+                  {otherTasks.map((task) => renderTask(task, true))}
+                </details>}
               </div>
-              <div className="task-footer"><span><span className="tiny-dot green-dot" />{doneCount} completed</span><span>{remaining.length} remaining</span></div>
+              <div className="task-footer"><span><span className="tiny-dot green-dot" />{completedTasks} completed</span><span>{remainingTasks} remaining</span></div>
             </article>
 
             <aside className="widget-rail" aria-label="Planning tools">
@@ -576,7 +595,7 @@ function App() {
                 <div className="widget-heading"><div><span className="widget-kicker">A MOMENT FOR YOU</span><h2 id="focus-title">Focus session</h2></div><span className="focus-duration">25 MIN</span></div>
                 <div className="focus-content">
                   <div className="timer-ring" style={{ '--timer-progress': `${focusProgress}%` }} role="timer" aria-label={`Focus timer ${timerLabel}`} aria-live="off"><span>{timerLabel}</span></div>
-                  <img className="focus-art" src={`${import.meta.env.BASE_URL}focus-grove.svg`} alt="" />
+                  <img className="focus-art" src={`${import.meta.env.BASE_URL}dahlia-focus.svg`} alt="" />
                 </div>
                 <p className="focus-caption" aria-live="polite">{focusSeconds === 0 ? 'Lovely work. Take a short break.' : focusRunning ? 'One thing at a time. You’ve got this.' : 'A little focus goes a long way.'}</p>
                 <div className="focus-actions"><button className="focus-start" onClick={() => { if (focusSeconds === 0) setFocusSeconds(25 * 60); setFocusRunning(!focusRunning || focusSeconds === 0); }}>{focusRunning ? 'Pause' : focusSeconds === 0 ? 'Start again' : 'Start focus'}</button><button className="focus-reset" onClick={resetFocusTimer}>Reset</button></div>
@@ -613,58 +632,67 @@ function App() {
           </section>
 
           <section className="panel habit-panel" id="habits">
-              <div className="panel-heading"><div><h2>Daily habits</h2><p>Little rituals, lasting impact.</p></div><button className="text-button" onClick={() => openHabit()}><span aria-hidden="true">＋</span> Add new</button></div>
-              <div className="habit-streak"><span className="streak-icon" aria-hidden="true">✓</span><span><strong>{completedHabitCount} of {scheduledHabits.length} complete</strong><small>Progress saved for {weekdayNames[selectedDayIndex - 1]}.</small></span></div>
+            <div className="compact-heading">
+              <div className="panel-title-row"><h2>Daily habits</h2><span className="pill-count" role="status">{completedHabitCount} of {scheduledHabits.length} done · {weekdayShort[selectedDayIndex - 1]}</span>{selectedDate !== dateKey && <button className="today-button" type="button" aria-label="Show today's habits" onClick={() => setSelectedDate(dateKey)}>Today</button>}</div>
               <div className="day-selector" role="group" aria-label="Choose a day to view habits">
                 {weekDays.map((date, index) => {
                   const key = toDateKey(date);
                   const selected = key === selectedDate;
                   const isToday = key === dateKey;
-                  return <button className={`day-choice ${selected ? 'selected' : ''} ${isToday ? 'is-today' : ''}`} key={key} aria-label={`${weekdayNames[index]}, ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}${isToday ? ', today' : ''}`} aria-pressed={selected} onClick={() => setSelectedDate(key)}><span>{weekdayShort[index]}</span><b>{date.getDate()}</b>{isToday && <i>Today</i>}</button>;
+                  return <button className={`day-choice ${selected ? 'selected' : ''} ${isToday ? 'is-today' : ''}`} key={key} aria-label={`${weekdayNames[index]}, ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}${isToday ? ', today' : ''}`} aria-pressed={selected} onClick={() => setSelectedDate(key)}><span>{weekdayShort[index]}</span><b>{date.getDate()}</b></button>;
                 })}
               </div>
-              <div className="habit-list">
-                {scheduledHabits.length === 0 ? <div className="empty-state">No habits planned for {weekdayNames[selectedDayIndex - 1]}. Add one or edit a habit's schedule.</div> : scheduledHabits.map((habit) => {
-                  const done = completedHabitIds.includes(habit.id);
-                  return <div className={`habit-item ${done ? 'habit-complete' : ''}`} key={habit.id}>
-                    <button className="habit-row" aria-pressed={done} aria-label={`Mark ${habit.name} ${done ? 'not done' : 'done'}`} onClick={() => toggleHabit(habit.id)}>
-                      <span className="habit-symbol" aria-hidden="true">{habit.icon}</span><span className={`habit-check ${done ? 'checked' : ''}`} aria-hidden="true">{done ? '✓' : ''}</span><span className="habit-copy"><strong>{habit.name}</strong><small>{habit.detail || 'Daily practice'}</small></span><span className={`habit-state ${done ? 'done' : ''}`}>{done ? 'Done' : 'To do'}</span>
-                    </button>
-                    <div className="item-actions habit-actions"><button className="item-action" aria-label={`Edit ${habit.name}`} onClick={() => openHabit(habit)}>✎</button><button className="item-action delete-action" aria-label={`Delete ${habit.name}`} onClick={() => removeHabit(habit.id)}>×</button></div>
-                  </div>;
-                })}
-              </div>
-              <div className="habit-foot"><span>{scheduledHabits.length} scheduled for {weekdayShort[selectedDayIndex - 1]}</span><span>{completedHabitCount} completed</span></div>
+              <button className="text-button" onClick={() => openHabit()}><span aria-hidden="true">＋</span> Add habit</button>
+            </div>
+            <div className="habit-list">
+              {scheduledHabits.length === 0 ? <div className="empty-state">No habits planned for {weekdayNames[selectedDayIndex - 1]}. Add one or edit a habit's schedule.</div> : scheduledHabits.map((habit) => {
+                const done = completedHabitIds.includes(habit.id);
+                return <div className={`habit-item ${done ? 'habit-complete' : ''}`} key={habit.id}>
+                  <button className="habit-row" aria-pressed={done} aria-label={`Mark ${habit.name} ${done ? 'not done' : 'done'}`} onClick={() => toggleHabit(habit.id)}>
+                    <span className={`habit-check ${done ? 'checked' : ''}`} aria-hidden="true">{done ? '✓' : ''}</span><span className="habit-symbol" aria-hidden="true">{habit.icon}</span><span className="habit-copy"><strong>{habit.name}</strong><small>{habit.detail || 'Daily practice'}</small></span>
+                  </button>
+                  <div className="item-actions habit-actions"><button className="item-action" aria-label={`Edit ${habit.name}`} onClick={() => openHabit(habit)}>✎</button><button className="item-action delete-action" aria-label={`Delete ${habit.name}`} onClick={() => removeHabit(habit.id)}>×</button></div>
+                </div>;
+              })}
+            </div>
           </section>
 
           <section className="panel goals-panel" id="goals">
-            <div className="panel-heading"><div><h2>Long-Term Goals</h2><p>Big things take time. Set meaningful goals, track your milestones, and celebrate your progress along the way.</p></div><button className="text-button" onClick={() => openGoal()}><span aria-hidden="true">＋</span> Add new</button></div>
-            <div className="goals-summary" aria-label="Long-term goals summary">
-              <article className="goals-summary-card"><span>ACTIVE GOALS</span><strong>{goalSummary.activeCount}</strong><small>in progress or overdue</small></article>
-              <article className="goals-summary-card"><span>COMPLETED</span><strong>{goalSummary.completedCount}</strong><small>goals reached</small></article>
-              <article className="goals-summary-card goals-summary-progress"><div><span>OVERALL PROGRESS</span><strong>{goalSummary.overallProgress}%</strong></div><div className="goal-summary-track" role="progressbar" aria-label="Overall progress across active goals with progress data" aria-valuenow={goalSummary.overallProgress} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${goalSummary.overallProgress}%` }} /></div><small>{goalSummary.trackedActiveCount ? `Average across ${goalSummary.trackedActiveCount} tracked active goal${goalSummary.trackedActiveCount === 1 ? '' : 's'}` : 'Add progress or milestones to track'}</small></article>
-            </div>
-            <div className="goal-grid">{goals.map((goal) => (
-              <div className="goal-card" key={goal.id}>
-                {(() => {
-                  const progressValue = getGoalProgress(goal);
-                  const isComplete = progressValue !== null && progressValue >= 100;
-                  const isOverdue = Boolean(goal.deadline && goal.deadline < dateKey && !isComplete);
-                  const statusLabel = isComplete ? 'Completed' : isOverdue ? 'Overdue' : 'In progress';
-                  const completedMilestones = (goal.milestones ?? []).filter((milestone) => milestone.done).length;
-                  return <>
-                <div className="goal-top"><span className={`goal-category ${goal.color}`}>{goal.category}</span><span className={`goal-status ${isComplete ? 'status-complete' : isOverdue ? 'status-overdue' : 'status-active'}`}>{isComplete ? '✓ ' : isOverdue ? '!' : '↗ '}{statusLabel}</span><div className="item-actions goal-actions"><button className="item-action" aria-label={`Edit ${goal.name}`} onClick={() => openGoal(goal)}>✎</button><button className="item-action delete-action" aria-label={`Delete ${goal.name}`} onClick={() => removeGoal(goal.id)}>×</button></div></div>
-                <strong>{goal.name}</strong>
-                {goal.description && <p className="goal-description">{goal.description}</p>}
-                {goal.deadline && <span className="goal-deadline">Target date · {fromDateKey(goal.deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>}
-                {(goal.milestones ?? []).length > 0 && <span className="goal-milestone-count">Milestones · {completedMilestones} of {goal.milestones.length} complete</span>}
-                <div className="goal-progress-label"><span>{(goal.milestones ?? []).length ? 'Milestone progress' : 'Manual progress'}</span><b>{progressValue === null ? 'Not set' : `${Math.round(progressValue)}%`}</b></div>
-                {progressValue !== null && <div className="goal-track" role="progressbar" aria-label={`${goal.name} progress`} aria-valuenow={progressValue} aria-valuemin="0" aria-valuemax="100"><span className={isComplete ? 'complete' : isOverdue ? 'overdue' : 'active'} style={{ width: `${progressValue}%` }} /></div>}
-                {(goal.milestones ?? []).length > 0 && <details className="goal-milestones"><summary>View milestones ({completedMilestones}/{goal.milestones.length})</summary><ul>{goal.milestones.map((milestone) => <li key={milestone.id}><label><input type="checkbox" checked={Boolean(milestone.done)} onChange={() => toggleGoalMilestone(goal.id, milestone.id)} /><span className={milestone.done ? 'milestone-done' : ''}>{milestone.title}</span></label></li>)}</ul></details>}
-                  </>;
-                })()}
+            <div className="compact-heading">
+              <div className="panel-title-row"><h2>Long-term goals</h2><span className="pill-count">{goalSummary.activeCount} active · {goalSummary.completedCount} completed</span></div>
+              <div className="goals-overall" title={goalSummary.trackedActiveCount ? `Average across ${goalSummary.trackedActiveCount} tracked active goal${goalSummary.trackedActiveCount === 1 ? '' : 's'}` : 'Add progress or milestones to track'}>
+                <span>Overall</span>
+                <div className="goal-summary-track" role="progressbar" aria-label="Overall progress across active goals with progress data" aria-valuenow={goalSummary.overallProgress} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${goalSummary.overallProgress}%` }} /></div>
+                <strong>{goalSummary.overallProgress}%</strong>
               </div>
-            ))}</div>
+              <button className="text-button" onClick={() => openGoal()}><span aria-hidden="true">＋</span> Add goal</button>
+            </div>
+            <div className="goal-grid">{goals.length === 0 ? <div className="empty-state">No long-term goals yet. Add one to start tracking it.</div> : goals.map((goal) => {
+              const progressValue = getGoalProgress(goal);
+              const isComplete = progressValue !== null && progressValue >= 100;
+              const isOverdue = Boolean(goal.deadline && goal.deadline < dateKey && !isComplete);
+              const statusLabel = isComplete ? 'Completed' : isOverdue ? 'Overdue' : 'In progress';
+              const milestones = goal.milestones ?? [];
+              const completedMilestones = milestones.filter((milestone) => milestone.done).length;
+              return <div className="goal-card" key={goal.id}>
+                <div className="goal-line">
+                  <strong className="goal-name">{goal.name}</strong>
+                  <b className="goal-percent">{progressValue === null ? 'Not set' : `${Math.round(progressValue)}%`}</b>
+                  <div className="item-actions goal-actions"><button className="item-action" aria-label={`Edit ${goal.name}`} onClick={() => openGoal(goal)}>✎</button><button className="item-action delete-action" aria-label={`Delete ${goal.name}`} onClick={() => removeGoal(goal.id)}>×</button></div>
+                </div>
+                {progressValue !== null && <div className="goal-track" role="progressbar" aria-label={`${goal.name} progress`} aria-valuenow={progressValue} aria-valuemin="0" aria-valuemax="100"><span className={isComplete ? 'complete' : isOverdue ? 'overdue' : 'active'} style={{ width: `${progressValue}%` }} /></div>}
+                <div className="goal-meta">
+                  <span className={`goal-category ${goal.color}`}>{goal.category}</span>
+                  <span className={`goal-status ${isComplete ? 'status-complete' : isOverdue ? 'status-overdue' : 'status-active'}`}>{statusLabel}</span>
+                  {goal.deadline && <span className="goal-deadline">Due {fromDateKey(goal.deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>}
+                </div>
+                {(goal.description || milestones.length > 0) && <details className="goal-milestones">
+                  <summary>{milestones.length > 0 ? `Milestones ${completedMilestones}/${milestones.length}` : 'Details'}</summary>
+                  {goal.description && <p className="goal-description">{goal.description}</p>}
+                  {milestones.length > 0 && <ul>{milestones.map((milestone) => <li key={milestone.id}><label><input type="checkbox" checked={Boolean(milestone.done)} onChange={() => toggleGoalMilestone(goal.id, milestone.id)} /><span className={milestone.done ? 'milestone-done' : ''}>{milestone.title}</span></label></li>)}</ul>}
+                </details>}
+              </div>;
+            })}</div>
           </section>
           <footer className="page-footer">Made for your everyday <span>♡</span><span className="footer-right">A little better, every day.</span></footer>
         </div>
@@ -674,7 +702,7 @@ function App() {
         {navigation.map((item) => (
           <button key={item.label} className={activeNav === item.label ? 'selected' : ''} aria-current={activeNav === item.label ? 'location' : undefined} onClick={() => navigateTo(item)}>
             <span aria-hidden="true"><NavigationIcon name={item.icon} /></span><small>{item.label === 'My tasks' ? 'Tasks' : item.label}</small>
-            {item.label === 'My tasks' && remaining.length > 0 && <i>{remaining.length}</i>}
+            {item.label === 'My tasks' && remainingTasks > 0 && <i>{remainingTasks}</i>}
           </button>
         ))}
       </nav>
